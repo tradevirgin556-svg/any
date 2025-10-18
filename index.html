@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ANYTIME INVESTMENT — Two-Admin </title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root{
+    --bg:#088812;
+    --card:#128052;
+    --card-2:#218807;
+    --accent:#0aa12b;
+    --muted:#05a134;
+  }
+  body{
+    margin:0;
+    font-family:Inter,Arial,Helvetica,sans-serif;
+    background:var(--bg);
+    color:#fff;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    padding:18px;
+  }
+  .wrap{max-width:980px;margin:0 auto;}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  h1{font-size:20px;margin:0;color:var(--muted)}
+  .card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.35)}
+  .small{font-size:13px;color:#d7e7ff}
+  form{display:flex;flex-direction:column;gap:10px}
+  input[type="text"],input[type="password"],input[type="number"],select{
+    padding:10px;border-radius:8px;border:none;font-size:14px;
+  }
+  .row{display:flex;gap:10px}
+  button{
+    background:var(--accent);color:#fff;border:none;padding:10px 12px;border-radius:8px;cursor:pointer;font-weight:600;
+  }
+  .muted{color:#c9d9ff;font-size:13px}
+  .users-list{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+  .user{
+    background:var(--card-2);padding:12px;border-radius:8px;display:flex;flex-direction:column;gap:8px;
+  }
+  .flex{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .danger{background:#ff6b6b}
+  .ok{background:#4caf50}
+  .notice{background:#16305a;padding:10px;border-radius:8px;margin-top:10px}
+  footer{margin-top:18px;color:#9fb6ff;font-size:13px;text-align:center}
+  @media(max-width:520px){header{flex-direction:column;align-items:flex-start} .row{flex-direction:column}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>ANYTIME Investment — Two-Admin Manager </h1>
+        <div class="small">Only two admin accounts allowed to login & edit balances</div>
+      </div>
+      <div id="loggedInArea" style="display:none;" class="card small">
+        Logged in as: <strong id="who"></strong>
+        <button onclick="logout()" style="margin-left:10px;background:#efefef;color:#0b2a52;border-radius:6px;padding:6px 8px">Logout</button>
+      </div>
+    </header>
+
+    <!-- LOGIN -->
+    <div id="loginCard" class="card">
+      <h3 style="margin-top:0">Admin Login</h3>
+      <p class="muted">Use one of the two admin accounts (hard-coded). This is a frontend-only .</p>
+      <form onsubmit="event.preventDefault(); tryLogin()">
+        <input id="username" type="text" placeholder="Username" autocomplete="username" />
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" />
+        <div class="row">
+          <button type="submit">Login</button>
+          <button type="button" onclick="fillDemo()">Fill Admin</button>
+        </div>
+        <div class="notice" style="margin-top:10px">
+        Admins Kwireza & Lawrence:<br>
+          <strong>admin1 / strongpass1</strong><br>
+          <strong>admin2 / strongpass2</strong>
+        </div>
+      </form>
+    </div>
+
+    <!-- ADMIN PANEL -->
+    <div id="adminPanel" style="display:none;margin-top:12px">
+      <div class="card">
+        <div class="flex">
+          <div>
+            <h3 style="margin:0">Admin Panel — Manage Users & Balances</h3>
+            <div class="small">You can edit balances and see history. Changes are stored in your browser (localStorage).</div>
+          </div>
+          <div style="text-align:right">
+            <button onclick="addDemoUser()">User</button>
+            <button onclick="resetAll()" style="background:#ff5f5f">Reset Data</button>
+          </div>
+        </div>
+
+        <!-- global stats -->
+        <div style="margin-top:12px;display:flex;gap:12px;flex-wrap:wrap">
+          <div class="card small" style="padding:10px">Total users: <strong id="totalUsers">0</strong></div>
+          <div class="card small" style="padding:10px">Total balance: <strong id="totalBalance">UGX 0</strong></div>
+        </div>
+
+        <!-- users list -->
+        <h4 style="margin-top:12px;margin-bottom:8px">Users</h4>
+        <div id="usersContainer" class="users-list"></div>
+      </div>
+
+      <!-- pending deposits & withdraw -->
+      <div class="card" style="margin-top:12px">
+        <h4 style="margin:0 0 8px 0">Pending Requests </h4>
+        <div id="requestsList" class="small">No pending requests</div>
+      </div>
+    </div>
+
+    <footer>
+      This demo stores everything locally on your browser. To share with users, upload to a web host and add a backend later.
+    </footer>
+  </div>
+
+<script>
+/*
+Behavior:
+- Only two admin accounts are allowed (hard-coded).
+- Login toggles admin panel visibility.
+- Admin can add demo users, edit balances, view transaction history (stored in localStorage).
+- This is a frontend-only demo suitable for local testing.
+*/
+
+// ------------ Hard-coded admin accounts (only these two can login) -------------
+const ADMINS = [
+  { user: 'admin1', pass: 'strongpass1' },
+  { user: 'admin2', pass: 'strongpass2' }
+];
+
+// ------------- localStorage keys -------------
+const LS_USERS = 'ku_demo_users_v1';
+const LS_CURRENT_ADMIN = 'ku_demo_admin_loggedin_v1';
+
+// ------------- default demo users (created on first load) -------------
+const DEFAULT_USERS = [
+  { id: genId(), name: 'Alice Mbaga', phone: '0783000001', balance: 50000, history: [] },
+  { id: genId(), name: 'Brian Kato', phone: '0783000002', balance: 120000, history: [] }
+];
+
+// -------------- helpers ----------------
+function genId(){ return 'u' + Math.random().toString(36).slice(2,9) }
+function saveUsers(u){ localStorage.setItem(LS_USERS, JSON.stringify(u)) }
+function loadUsers(){ return JSON.parse(localStorage.getItem(LS_USERS) || 'null') }
+function saveAdmin(name){ localStorage.setItem(LS_CURRENT_ADMIN, name) }
+function clearAdmin(){ localStorage.removeItem(LS_CURRENT_ADMIN) }
+function getAdmin(){ return localStorage.getItem(LS_CURRENT_ADMIN) }
+
+// on first load, ensure users exist
+if(!loadUsers()){
+  saveUsers(DEFAULT_USERS)
+}
+
+// ---------- UI wiring ----------
+const loginCard = document.getElementById('loginCard')
+const adminPanel = document.getElementById('adminPanel')
+const usersContainer = document.getElementById('usersContainer')
+const totalUsersEl = document.getElementById('totalUsers')
+const totalBalanceEl = document.getElementById('totalBalance')
+const loggedInArea = document.getElementById('loggedInArea')
+const whoEl = document.getElementById('who')
+const requestsList = document.getElementById('requestsList')
+
+// If admin already logged in (in localStorage), restore
+window.addEventListener('load', () => {
+  const admin = getAdmin()
+  if(admin) {
+    showAdminPanel(admin)
+  } else {
+    renderUsersSummary()
+  }
+})
+
+// ---------- login ----------
+function tryLogin(){
+  const u = document.getElementById('username').value.trim()
+  const p = document.getElementById('password').value.trim()
+  if(!u || !p){ alert('Enter username and password'); return; }
+  const ok = ADMINS.some(a => a.user === u && a.pass === p)
+  if(!ok){ alert('Invalid credentials'); return; }
+  // success
+  saveAdmin(u)
+  showAdminPanel(u)
+}
+
+function fillDemo(){
+  document.getElementById('username').value = 'admin1'
+  document.getElementById('password').value = 'strongpass1'
+}
+
+// ---------- show/hide admin UI ----------
+function showAdminPanel(adminName){
+  loginCard.style.display = 'none'
+  adminPanel.style.display = 'block'
+  loggedInArea.style.display = 'block'
+  whoEl.innerText = adminName
+  renderUsers()
+  renderRequests()
+}
+
+// ---------- logout ----------
+function logout(){
+  if(confirm('Logout?')) {
+    clearAdmin()
+    adminPanel.style.display = 'none'
+    loginCard.style.display = 'block'
+    loggedInArea.style.display = 'none'
+    document.getElementById('username').value = ''
+    document.getElementById('password').value = ''
+  }
+}
+
+// ---------- render users ----------
+function renderUsers(){
+  const users = loadUsers() || []
+  usersContainer.innerHTML = ''
+  totalUsersEl.innerText = users.length
+  const total = users.reduce((s,u)=>s+Number(u.balance||0),0)
+  totalBalanceEl.innerText = 'UGX ' + total.toLocaleString()
+  users.forEach(u => {
+    const div = document.createElement('div')
+    div.className = 'user'
+    div.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <strong>${escapeHtml(u.name)}</strong><div class="small">${escapeHtml(u.phone)}</div>
+        </div>
+        <div class="small">ID: ${u.id}</div>
+      </div>
+      <div>Balance: <strong id="bal-${u.id}">UGX ${Number(u.balance).toLocaleString()}</strong></div>
+      <div class="row" style="margin-top:6px">
+        <input id="edit-${u.id}" type="number" placeholder="New balance (UGX)" />
+        <button onclick="saveBalance('${u.id}')">Save</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button onclick="openHistory('${u.id}')" style="background:#2874a6">History</button>
+        <button onclick="addCash('${u.id}')" style="background:#2d8c47">Add Cash</button>
+        <button onclick="deductCash('${u.id}')" style="background:#c94b4b">Deduct</button>
+      </div>
+      <div id="hist-${u.id}" style="display:none;margin-top:8px"></div>
+    `
+    usersContainer.appendChild(div)
+  })
+}
+
+// ------------- edit balance -------------
+function saveBalance(userId){
+  const input = document.getElementById('edit-'+userId)
+  const v = Number(input.value)
+  if(isNaN(v) || v < 0) { alert('Enter a valid non-negative number'); return; }
+  const users = loadUsers()
+  const idx = users.findIndex(x => x.id===userId)
+  if(idx===-1) return
+  users[idx].history = users[idx].history || []
+  users[idx].history.push({ ts: Date.now(), type: 'SET', note: `Balance set to ${v}`, amount: v })
+  users[idx].balance = v
+  saveUsers(users)
+  input.value = ''
+  document.getElementById('bal-'+userId).innerText = 'UGX ' + v.toLocaleString()
+  renderUsersSummary()
+  alert('Balance updated.')
+}
+
+// add cash quick
+function addCash(userId){
+  const amt = prompt('Enter amount to ADD (UGX):')
+  const a = Number(amt)
+  if(isNaN(a) || a <= 0) return alert('Invalid amount')
+  const users = loadUsers()
+  const u = users.find(x => x.id===userId)
+  u.balance = Number(u.balance || 0) + a
+  u.history = u.history || []
+  u.history.push({ ts: Date.now(), type: 'CREDIT', amount: a, note: 'Admin credited' })
+  saveUsers(users)
+  document.getElementById('bal-'+userId).innerText = 'UGX ' + Number(u.balance).toLocaleString()
+  renderUsersSummary()
+  alert('Amount added.')
+}
+
+// deduct cash quick
+function deductCash(userId){
+  const amt = prompt('Enter amount to DEDUCT (UGX):')
+  const a = Number(amt)
+  if(isNaN(a) || a <= 0) return alert('Invalid amount')
+  const users = loadUsers()
+  const u = users.find(x => x.id===userId)
+  if(u.balance < a) return alert('Insufficient balance to deduct')
+  u.balance = Number(u.balance) - a
+  u.history = u.history || []
+  u.history.push({ ts: Date.now(), type: 'DEBIT', amount: -a, note: 'Admin deducted' })
+  saveUsers(users)
+  document.getElementById('bal-'+userId).innerText = 'UGX ' + Number(u.balance).toLocaleString()
+  renderUsersSummary()
+  alert('Amount deducted.')
+}
+
+// ---------- view history ----------
+function openHistory(userId){
+  const histDiv = document.getElementById('hist-'+userId)
+  const users = loadUsers()
+  const u = users.find(x => x.id===userId)
+  const h = (u.history || []).slice().reverse()
+  if(h.length === 0) {
+    histDiv.innerHTML = '<div class="small">No history</div>'
+  } else {
+    histDiv.innerHTML = h.map(it => `<div style="padding:8px;background:#0f294f;border-radius:6px;margin-bottom:6px">
+      <div class="small">${new Date(it.ts).toLocaleString()}</div>
+      <div>${escapeHtml(it.type)} • ${escapeHtml(it.note || '')}</div>
+      <div class="small">Amount: ${it.amount ? it.amount.toLocaleString() : ''}</div>
+    </div>`).join('')
+  }
+  histDiv.style.display = histDiv.style.display === 'none' ? 'block' : 'none'
+}
+
+// ---------- requests demo ----------
+function renderRequests(){
+  // demo placeholder — in a real system you'd show pending deposits/withdrawals
+  requestsList.innerHTML = 'No pending requests (this demo does not implement user-submitted deposits).'
+}
+
+// ---------- small helpers ----------
+function escapeHtml(s){ return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+// ---------- add demo user ----------
+function addDemoUser(){
+  const name = prompt('User full name:')
+  if(!name) return
+  const phone = prompt('Phone number:')
+  if(!phone) return
+  const users = loadUsers() || []
+  const u = { id: genId(), name: name, phone: phone, balance: 0, history: [] }
+  users.push(u)
+  saveUsers(users)
+  renderUsers()
+  alert('User added.')
+}
+
+// ---------- reset ----------
+function resetAll(){
+  if(!confirm('Reset all demo data? This will clear users and balances.')) return
+  localStorage.removeItem(LS_USERS)
+  localStorage.removeItem(LS_CURRENT_ADMIN)
+  saveUsers(DEFAULT_USERS)
+  location.reload()
+}
+
+// ---------- small summary render for non-admin view ----------
+function renderUsersSummary(){
+  const users = loadUsers() || []
+  totalUsersEl.innerText = users.length
+  const total = users.reduce((s,u)=>s+Number(u.balance||0),0)
+  totalBalanceEl.innerText = 'UGX ' + total.toLocaleString()
+}
+</script>
+</body>
+</html>
